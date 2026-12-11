@@ -22,7 +22,7 @@ from EDGraphicsSettings import EDGraphicsSettings
 from EDShipControl import EDShipControl, CompassTargetOffset
 from EDStationServicesInShip import EDStationServicesInShip
 from EDSystemMap import EDSystemMap
-from EDlogger import logging
+from EDlogger import logging, target_diag_logger
 import Image_Templates
 import Screen
 import Screen_Regions
@@ -1048,7 +1048,7 @@ class EDAutopilot:
 
         result = {'x': round(final_x_pct, 4), 'y': round(final_y_pct, 4), 'z': round(final_z_pct, 2),
                   'roll': round(final_roll_deg, 2), 'pit': round(final_pit_deg, 2), 'yaw': round(final_yaw_deg, 2)}
-        logger.debug(
+        target_diag_logger.debug(
             f"[TARGET-DIAG] navpoint={'ahead' if final_z_pct > 0 else 'behind'} "
             f"confidence_ahead={n_max_val:.3f} confidence_behind={b_max_val:.3f} "
             f"x={final_x_pct:.3f} y={final_y_pct:.3f} "
@@ -1658,7 +1658,7 @@ class EDAutopilot:
                 continue
 
             logger.debug(f"Compass position: yaw: {str(off['yaw'])} pit: {str(off['pit'])}")
-            logger.debug(
+            target_diag_logger.debug(
                 f"[COMPASS-ALIGN] attempt={ii + 1}/{self.config['NavAlignTries']} "
                 f"source={'nav' if off['used_nav'] else 'target'} "
                 f"behind={off['tar_behind']} occluded={off['tar_occ']} "
@@ -1684,7 +1684,7 @@ class EDAutopilot:
                 (((-180 + close) < off['pit'] < (0 - close)) or
                  ((0 + close) < off['pit'] < (180 - close)))
             )
-            logger.debug(
+            target_diag_logger.debug(
                 f"[COMPASS-ALIGN] roll_decision={roll_needed} "
                 f"behind={off['tar_behind']} pitch={off['pit']:.2f} yaw={off['yaw']:.2f} "
                 f"roll={off['roll']:.2f} gate={close:.1f}"
@@ -1709,7 +1709,7 @@ class EDAutopilot:
                             self.overlay.overlay_remove_floating_text('compass_rpy')
                             self.overlay.overlay_paint()
 
-                        logger.debug(
+                        target_diag_logger.debug(
                             f"[COMPASS-ALIGN] executing_roll requested={off['roll']:.2f} "
                             f"behind={off['tar_behind']}"
                         )
@@ -1868,7 +1868,7 @@ class EDAutopilot:
 
                 # Check if Target is now behind us
                 if off['tar_behind']:
-                    logger.debug(
+                    target_diag_logger.debug(
                         f"[TARGET-ALIGN] returning Lost: target behind "
                         f"source={'nav' if off['used_nav'] else 'target'} "
                         f"pitch={off['pit']:.2f} yaw={off['yaw']:.2f} roll={off['roll']:.2f}"
@@ -1953,7 +1953,7 @@ class EDAutopilot:
             #     self.ap_ckb('log', 'Using Compass for Target Align')
                 # Check if Target is now behind us
                 if tar_off2['tar_behind']:
-                    logger.debug(
+                    target_diag_logger.debug(
                         f"[TARGET-ALIGN] second behind check evaluated: "
                         f"tar_behind={tar_off2['tar_behind']} "
                         f"pitch={tar_off2['pit']:.2f} yaw={tar_off2['yaw']:.2f}"
