@@ -961,15 +961,24 @@ class EDAutopilot:
         else:
             target_diag_logger.debug("[NAV-ML] model returned no detections")
 
+        def format_quad_bbox(quad: Quad) -> str:
+            # Empty Quad objects have no points. Keep diagnostic logging from
+            # raising an exception when a detection class was not found.
+            if quad is None or any(
+                point is None for point in (quad.pt1, quad.pt2, quad.pt3, quad.pt4)
+            ):
+                return "None"
+            return (
+                f"({quad.left:.2f},{quad.top:.2f},"
+                f"{quad.right:.2f},{quad.bottom:.2f})"
+            )
+
         target_diag_logger.debug(
             f"[NAV-DETECT] selected_compass={max_val:.6f} "
             f"selected_navpoint={n_max_val:.6f} selected_navpoint_behind={b_max_val:.6f} "
-            f"compass_bbox=({compass_quad.left:.2f},{compass_quad.top:.2f},"
-            f"{compass_quad.right:.2f},{compass_quad.bottom:.2f}) "
-            f"navpoint_bbox=({n_compass_quad.left:.2f},{n_compass_quad.top:.2f},"
-            f"{n_compass_quad.right:.2f},{n_compass_quad.bottom:.2f}) "
-            f"behind_bbox=({b_compass_quad.left:.2f},{b_compass_quad.top:.2f},"
-            f"{b_compass_quad.right:.2f},{b_compass_quad.bottom:.2f}) "
+            f"compass_bbox={format_quad_bbox(compass_quad)} "
+            f"navpoint_bbox={format_quad_bbox(n_compass_quad)} "
+            f"behind_bbox={format_quad_bbox(b_compass_quad)} "
             f"compass_threshold={scr_reg.compass_match_thresh} "
             f"navpoint_threshold={scr_reg.navpoint_match_thresh}"
         )
