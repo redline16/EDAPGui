@@ -1048,6 +1048,12 @@ class EDAutopilot:
 
         result = {'x': round(final_x_pct, 4), 'y': round(final_y_pct, 4), 'z': round(final_z_pct, 2),
                   'roll': round(final_roll_deg, 2), 'pit': round(final_pit_deg, 2), 'yaw': round(final_yaw_deg, 2)}
+        logger.debug(
+            f"[TARGET-DIAG] navpoint={'ahead' if final_z_pct > 0 else 'behind'} "
+            f"confidence_ahead={n_max_val:.3f} confidence_behind={b_max_val:.3f} "
+            f"x={final_x_pct:.3f} y={final_y_pct:.3f} "
+            f"roll={final_roll_deg:.2f} pitch={final_pit_deg:.2f} yaw={final_yaw_deg:.2f}"
+        )
 
         # Draw box around region
         if self.debug_overlay:
@@ -1652,6 +1658,12 @@ class EDAutopilot:
                 continue
 
             logger.debug(f"Compass position: yaw: {str(off['yaw'])} pit: {str(off['pit'])}")
+            logger.debug(
+                f"[COMPASS-ALIGN] attempt={ii + 1}/{self.config['NavAlignTries']} "
+                f"source={'nav' if off['used_nav'] else 'target'} "
+                f"behind={off['tar_behind']} occluded={off['tar_occ']} "
+                f"roll={off['roll']:.2f} pitch={off['pit']:.2f} yaw={off['yaw']:.2f}"
+            )
 
             # Reduce the closeness as we are using the target instead of compass
             close = 3.0  # in degrees
@@ -1665,10 +1677,18 @@ class EDAutopilot:
             close = 30.0  # in degrees
 
             # Roll if the nav point is not directly behind us, or in front of us.
-            if ((((-180 + close) < off['yaw'] < (0 - close)) or
+            roll_needed = (
+                (((-180 + close) < off['yaw'] < (0 - close)) or
                  ((0 + close) < off['yaw'] < (180 - close))) and
-                    (((-180 + close) < off['pit'] < (0 - close)) or
-                     ((0 + close) < off['pit'] < (180 - close)))):
+                (((-180 + close) < off['pit'] < (0 - close)) or
+                 ((0 + close) < off['pit'] < (180 - close)))
+            )
+            logger.debug(
+                f"[COMPASS-ALIGN] roll_decision={roll_needed} "
+                f"behind={off['tar_behind']} pitch={off['pit']:.2f} yaw={off['yaw']:.2f} "
+                f"roll={off['roll']:.2f} gate={close:.1f}"
+            )
+            if roll_needed:
 
                 # Increase the closeness as we are using the compass only
                 close = 8.0  # in degrees
@@ -1688,6 +1708,10 @@ class EDAutopilot:
                             self.overlay.overlay_remove_floating_text('compass_rpy')
                             self.overlay.overlay_paint()
 
+                        logger.debug(
+                            f"[COMPASS-ALIGN] executing_roll requested={off['roll']:.2f} "
+                            f"behind={off['tar_behind']}"
+                        )
                         off = self.ship_control.roll_clockwise_anticlockwise(off['roll'], auto_tune=self.auto_tune_rpy, cur_deg=off['roll'])
                     else:
                         break
@@ -1843,6 +1867,11 @@ class EDAutopilot:
 
                 # Check if Target is now behind us
                 if off['tar_behind']:
+                    logger.debug(
+                        f"[TARGET-ALIGN] returning Lost: target behind "
+                        f"source={'nav' if off['used_nav'] else 'target'} "
+                        f"pitch={off['pit']:.2f} yaw={off['yaw']:.2f} roll={off['roll']:.2f}"
+                    )
                     self.ap_ckb('log', 'Target is behind us')
                     return ScTargetAlignReturn.Lost
 
@@ -1923,6 +1952,11 @@ class EDAutopilot:
             #     self.ap_ckb('log', 'Using Compass for Target Align')
                 # Check if Target is now behind us
                 if tar_off2['tar_behind'] < 0:
+                    logger.debug(
+                        f"[TARGET-ALIGN] second behind check evaluated: "
+                        f"tar_behind={tar_off2['tar_behind']} "
+                        f"pitch={tar_off2['pit']:.2f} yaw={tar_off2['yaw']:.2f}"
+                    )
                     self.ap_ckb('log', 'Target is behind us')
                     return ScTargetAlignReturn.Lost
 
