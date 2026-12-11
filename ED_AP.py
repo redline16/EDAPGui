@@ -3203,7 +3203,8 @@ class EDAutopilot:
                     self.keys.release_all_keys()
                 except Exception as e:
                     print("Trapped generic:"+str(e))
-                    logger.debug("Waypoint Assist trapped generic:"+str(e))
+                    logger.exception("Waypoint Assist trapped generic exception")
+                    target_diag_logger.exception("[WAYPOINT-EXCEPTION] unhandled exception in waypoint_assist")
                     traceback.print_exc()
 
                 self.stop_sco_monitoring()
