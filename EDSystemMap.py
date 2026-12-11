@@ -4,7 +4,7 @@ import json
 import os
 
 from EDAP_data import GuiFocusSystemMap
-from EDlogger import logger
+from EDlogger import logger, target_diag_logger
 from Screen_Regions import Quad, load_calibrated_regions
 from StatusParser import StatusParser
 from time import sleep
@@ -100,7 +100,14 @@ class EDSystemMap:
     def goto_system_map(self) -> bool:
         """ Open System Map if we are not there.
         """
-        if self.status_parser.get_gui_focus() != GuiFocusSystemMap:
+        gui_focus = self.status_parser.get_gui_focus()
+        target_diag_logger.debug(
+            f"[SYSTEM-MAP] goto_system_map called gui_focus={gui_focus}"
+        )
+        if gui_focus != GuiFocusSystemMap:
+            target_diag_logger.warning(
+                f"[SYSTEM-MAP] opening_map previous_gui_focus={gui_focus}"
+            )
             logger.debug("Opening System Map")
             # Goto cockpit view
             self.ap.ship_control.goto_cockpit_view()
@@ -114,13 +121,26 @@ class EDSystemMap:
 
             # Wait for screen to appear. The text is the same, regardless of language.
             res = self.ocr.wait_for_text(self.ap, ["CARTOGRAPHICS"], self.reg['cartographics'], timeout=15)
+            target_diag_logger.debug(
+                f"[SYSTEM-MAP] cartographics_ocr={res}"
+            )
             if not res:
-                if not self.status_parser.wait_for_gui_focus(GuiFocusSystemMap, timeout=5):
+                focus_res = self.status_parser.wait_for_gui_focus(GuiFocusSystemMap, timeout=5)
+                target_diag_logger.debug(
+                    f"[SYSTEM-MAP] gui_focus_wait={focus_res} "
+                    f"current_gui_focus={self.status_parser.get_gui_focus()}"
+                )
+                if not focus_res:
                     logger.warning("Unable to open System Map")
+                    target_diag_logger.error("[SYSTEM-MAP] result=FAILED")
                     return False
 
+            target_diag_logger.debug("[SYSTEM-MAP] result=OPEN")
             return True
         else:
+            target_diag_logger.warning(
+                "[SYSTEM-MAP] called_while_already_open; applying_existing_navigation_keys"
+            )
             logger.debug("System Map is already open")
             self.keys.send('UI_Left')
             self.keys.send('UI_Up', hold=2)
