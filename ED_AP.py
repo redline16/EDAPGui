@@ -2610,17 +2610,13 @@ class EDAutopilot:
         # Ensure we are in supercruise
         self.sc_engage(False)
 
-        # Successful targeting of Station, lets go to it
+        # Successful targeting of Station, lets go to it.
+        # sc_assist performs the destination check itself. Do not sample the
+        # blinking compass here and then immediately sample it again in sc_assist.
         sleep(3)  # Wait for compass to stop flashing blue!
-        if self.have_destination(scr_reg):
-            self.ap_ckb('log', " - Station: " + station_name)
-            self.update_ap_status(f"SC to Station: {station_name}")
-            self.sc_assist(scr_reg)
-        else:
-            self.ap_ckb('log', f" - Could not target station: {station_name}")
-            return False
-
-        return True
+        self.ap_ckb('log', " - Station: " + station_name)
+        self.update_ap_status(f"SC to Station: {station_name}")
+        return self.sc_assist(scr_reg)
 
     def fsd_assist(self, scr_reg) -> FSDAssistReturn:
         """ FSD Route Assist. Jumps repeatedly to the destination system then returns.
@@ -2734,11 +2730,25 @@ class EDAutopilot:
         self.ship_control.goto_cockpit_view()
 
         align_failed = False
-        # see if we have a compass up, if so then we have a target
-        if not self.have_destination(scr_reg):
-            self.ap_ckb('log', "Quiting SC Assist - Compass not found. Rotate ship and try again.")
-            logger.debug("Quiting sc_assist - compass not found")
-            return
+        # The navpoint marker can blink or be missed by an individual ML frame.
+        # Require a short run of attempts before declaring the destination lost.
+        destination_found = False
+        for attempt in range(1, 11):
+            destination_found = self.have_destination(scr_reg)
+            target_diag_logger.debug(
+                f"[SC-START] destination_check={attempt}/10 result={destination_found}"
+            )
+            if destination_found:
+                break
+            sleep(0.3)
+
+        if not destination_found:
+            self.ap_ckb('log', "Quiting SC Assist - Compass/target not detected after retries.")
+            logger.debug("Quiting sc_assist - destination not detected after retries")
+            target_diag_logger.warning(
+                "[SC-START] result=FAILED reason=destination_not_detected_after_10_attempts"
+            )
+            return False
         # else:
         #     # Quick calibrate the compass
         #     self.quick_calibrate_compass()
@@ -2845,6 +2855,7 @@ class EDAutopilot:
             self.ap_ckb('log', "Supercruise dropped, terminating SC Assist")
 
         self.ap_ckb('log+vce', "Supercruise Assist complete")
+        return True
 
     def robigo_assist(self):
         self.robigo.loop(self)
