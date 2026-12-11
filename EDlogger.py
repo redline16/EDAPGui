@@ -42,24 +42,21 @@ handler.setFormatter(
     ))
 logger.addHandler(handler)
 
-# Keep focused navigation diagnostics separate from the main application log.
-# The handler only records the alignment messages needed to investigate targets
-# that appear behind the ship.
+# Keep focused navigation diagnostics independent of the main log level.
+# These messages are written only to debug-output/behind-target.log.
+target_diag_logger = logging.getLogger('ed_target_diag')
+target_diag_logger.setLevel(logging.DEBUG)
+target_diag_logger.propagate = False
+
 _diag_dir = Path('debug-output')
 _diag_dir.mkdir(parents=True, exist_ok=True)
 _diag_handler = logging.FileHandler(_diag_dir / 'behind-target.log', encoding='utf-8')
 _diag_handler.setLevel(logging.DEBUG)
-_diag_handler.addFilter(
-    lambda record: any(
-        marker in record.getMessage()
-        for marker in ('[TARGET-DIAG]', '[COMPASS-ALIGN]', '[TARGET-ALIGN]')
-    )
-)
 _diag_handler.setFormatter(logging.Formatter(
     '%(asctime)s.%(msecs)03d %(levelname)-8s %(message)s',
     datefmt='%H:%M:%S'
 ))
-logger.addHandler(_diag_handler)
+target_diag_logger.addHandler(_diag_handler)
 
 #logger.disabled = True
 #logger.disabled = False
