@@ -934,24 +934,42 @@ class EDAutopilot:
         # b_pt = [0.0, 0.0]
         full_compass_image2 = cv2.cvtColor(full_compass_image, cv2.COLOR_BGRA2BGR)
         ml_res = self.mach_learn.model_predict(ModelType.Compass, full_compass_image2, '')
+        target_diag_logger.debug(
+            f"[NAV-ML] frame_size={full_compass_image2.shape[1]}x{full_compass_image2.shape[0]} "
+            f"region_rect={scr_reg.reg['compass']['rect']} "
+            f"detections={0 if not ml_res else len(ml_res)}"
+        )
         if ml_res and len(ml_res) > 0:
-            for ml in ml_res:
+            for detection_index, ml in enumerate(ml_res):
+                quad = ml.bounding_quad
+                target_diag_logger.debug(
+                    f"[NAV-ML-DETECTION] index={detection_index} class={ml.class_name!r} "
+                    f"confidence={ml.match_pct:.6f} "
+                    f"bbox=({quad.left:.2f},{quad.top:.2f},{quad.right:.2f},{quad.bottom:.2f}) "
+                    f"size=({quad.width:.2f}x{quad.height:.2f})"
+                )
+                # Preserve the existing selection behavior for this diagnostic-only test.
                 if ml.class_name == 'compass':
                     max_val = ml.match_pct
                     compass_quad = ml.bounding_quad
-                    # pt = [compass_quad.left, compass_quad.top]
                 if ml.class_name == 'navpoint':
                     n_max_val = ml.match_pct
                     n_compass_quad = ml.bounding_quad
-                    # n_pt = [n_compass_quad.left, n_compass_quad.top]
                 if ml.class_name == 'navpoint-behind':
                     b_max_val = ml.match_pct
                     b_compass_quad = ml.bounding_quad
-                    # b_pt = [b_compass_quad.left, b_compass_quad.top]
+        else:
+            target_diag_logger.debug("[NAV-ML] model returned no detections")
 
         target_diag_logger.debug(
-            f"[NAV-DETECT] compass_score={max_val:.4f} "
-            f"navpoint_score={n_max_val:.4f} behind_score={b_max_val:.4f} "
+            f"[NAV-DETECT] selected_compass={max_val:.6f} "
+            f"selected_navpoint={n_max_val:.6f} selected_navpoint_behind={b_max_val:.6f} "
+            f"compass_bbox=({compass_quad.left:.2f},{compass_quad.top:.2f},"
+            f"{compass_quad.right:.2f},{compass_quad.bottom:.2f}) "
+            f"navpoint_bbox=({n_compass_quad.left:.2f},{n_compass_quad.top:.2f},"
+            f"{n_compass_quad.right:.2f},{n_compass_quad.bottom:.2f}) "
+            f"behind_bbox=({b_compass_quad.left:.2f},{b_compass_quad.top:.2f},"
+            f"{b_compass_quad.right:.2f},{b_compass_quad.bottom:.2f}) "
             f"compass_threshold={scr_reg.compass_match_thresh} "
             f"navpoint_threshold={scr_reg.navpoint_match_thresh}"
         )
@@ -1065,7 +1083,14 @@ class EDAutopilot:
                   'roll': round(final_roll_deg, 2), 'pit': round(final_pit_deg, 2), 'yaw': round(final_yaw_deg, 2)}
         target_diag_logger.debug(
             f"[NAV-DETECT] result={'AHEAD' if final_z_pct > 0 else 'BEHIND'} "
-            f"x={final_x_pct:.3f} y={final_y_pct:.3f}"
+            f"chosen_class={'navpoint' if final_z_pct > 0 else 'navpoint-behind'} "
+            f"selected_confidence={n_max_val if final_z_pct > 0 else b_max_val:.6f} "
+            f"compass_bbox=({compass_quad.left:.2f},{compass_quad.top:.2f},"
+            f"{compass_quad.right:.2f},{compass_quad.bottom:.2f}) "
+            f"chosen_nav_bbox=({n_compass_quad.left:.2f},{n_compass_quad.top:.2f},"
+            f"{n_compass_quad.right:.2f},{n_compass_quad.bottom:.2f}) "
+            f"x_pct={final_x_pct:.4f} y_pct={final_y_pct:.4f} "
+            f"roll={final_roll_deg:.2f} pitch={final_pit_deg:.2f} yaw={final_yaw_deg:.2f}"
         )
         target_diag_logger.debug(
             f"[TARGET-DIAG] navpoint={'ahead' if final_z_pct > 0 else 'behind'} "
@@ -1273,6 +1298,10 @@ class EDAutopilot:
             f"nav={nav_off1} target={tar_off1}"
         )
         if nav_off1 and not tar_off1:
+            target_diag_logger.debug(
+                f"[OFFSET-FUSION-DECISION] source=NAV_ONLY nav_z={nav_off1['z']} "
+                f"behind={nav_off1['z'] < 0} target=absent"
+            )
             # Compass detected and not target
             # Try to use the compass data if the target is not visible.
             # self.ap_ckb('log', 'Found Compass only for destination offset.')
@@ -1283,6 +1312,10 @@ class EDAutopilot:
             return result
 
         elif tar_off1 and not nav_off1:
+            target_diag_logger.debug(
+                f"[OFFSET-FUSION-DECISION] source=TARGET_ONLY target_occ={tar_off1['occ']} "
+                f"nav=absent behind=False"
+            )
             # Target detected and not compass
             # self.ap_ckb('log', 'Found Target only for destination offset.')
 
@@ -1293,6 +1326,11 @@ class EDAutopilot:
             return result
 
         elif tar_off1 and nav_off1:
+            target_diag_logger.debug(
+                f"[OFFSET-FUSION-DECISION] source=TARGET_PLUS_NAV "
+                f"nav_z={nav_off1['z']} behind={nav_off1['z'] < 0} "
+                f"target_occ={tar_off1['occ']} preference=TARGET"
+            )
             # Target and Compass detected
             # self.ap_ckb('log', 'Found Compass and Target for destination offset.')
 
@@ -1320,6 +1358,9 @@ class EDAutopilot:
 
         else:
             # Neither Target nor Compass detected
+            target_diag_logger.debug(
+                "[OFFSET-FUSION-DECISION] source=NONE nav=absent target=absent"
+            )
             target_diag_logger.debug(
                 "[OFFSET-FUSION] result=NONE reason=no_nav_and_no_target"
             )
