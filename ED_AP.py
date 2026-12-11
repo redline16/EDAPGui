@@ -867,10 +867,12 @@ class EDAutopilot:
         compass displayed. Don't know a way around this. So this is the best there is at the moment.
         """
         res = self.get_compass_target_offset()
-        if res:
-            return True
-        else:
-            return False
+        found = res is not None
+        target_diag_logger.debug(
+            f"[DESTINATION-CHECK] have_destination={found} "
+            f"result={res}"
+        )
+        return found
 
     def interdiction_check(self) -> bool:
         """ Checks if we are being interdicted. This can occur in SC and maybe in system jump by Thargoids
@@ -947,8 +949,18 @@ class EDAutopilot:
                     b_compass_quad = ml.bounding_quad
                     # b_pt = [b_compass_quad.left, b_compass_quad.top]
 
+        target_diag_logger.debug(
+            f"[NAV-DETECT] compass_score={max_val:.4f} "
+            f"navpoint_score={n_max_val:.4f} behind_score={b_max_val:.4f} "
+            f"compass_threshold={scr_reg.compass_match_thresh} "
+            f"navpoint_threshold={scr_reg.navpoint_match_thresh}"
+        )
+
         # Check compass
         if max_val == 0.0:
+            target_diag_logger.debug(
+                "[NAV-DETECT] result=NONE reason=no_compass_detection"
+            )
             # Log screenshot for diagnostics/training
             if self.debug_images:
                 f = get_timestamped_filename('[get_nav_offset] no_compass_match', '', 'png')
@@ -956,6 +968,9 @@ class EDAutopilot:
             return None
         # Check navpoint
         if n_max_val == 0.0 and b_max_val == 0.0:
+            target_diag_logger.debug(
+                "[NAV-DETECT] result=NONE reason=no_navpoint_detection"
+            )
             # Log screenshot for diagnostics/training
             if self.debug_images:
                 f = get_timestamped_filename('[get_nav_offset] no_navpoint_match', '', 'png')
@@ -1048,6 +1063,10 @@ class EDAutopilot:
 
         result = {'x': round(final_x_pct, 4), 'y': round(final_y_pct, 4), 'z': round(final_z_pct, 2),
                   'roll': round(final_roll_deg, 2), 'pit': round(final_pit_deg, 2), 'yaw': round(final_yaw_deg, 2)}
+        target_diag_logger.debug(
+            f"[NAV-DETECT] result={'AHEAD' if final_z_pct > 0 else 'BEHIND'} "
+            f"x={final_x_pct:.3f} y={final_y_pct:.3f}"
+        )
         target_diag_logger.debug(
             f"[TARGET-DIAG] navpoint={'ahead' if final_z_pct > 0 else 'behind'} "
             f"confidence_ahead={n_max_val:.3f} confidence_behind={b_max_val:.3f} "
@@ -1248,6 +1267,11 @@ class EDAutopilot:
         # Check Target and Compass
         nav_off1 = self.get_nav_offset(self.scrReg)
         tar_off1 = self.get_target_offset(self.scrReg)
+        target_diag_logger.debug(
+            f"[OFFSET-FUSION] nav_detected={nav_off1 is not None} "
+            f"target_detected={tar_off1 is not None} "
+            f"nav={nav_off1} target={tar_off1}"
+        )
         if nav_off1 and not tar_off1:
             # Compass detected and not target
             # Try to use the compass data if the target is not visible.
@@ -1296,6 +1320,9 @@ class EDAutopilot:
 
         else:
             # Neither Target nor Compass detected
+            target_diag_logger.debug(
+                "[OFFSET-FUSION] result=NONE reason=no_nav_and_no_target"
+            )
             self.ap_ckb('log', 'Found neither Compass nor Target for destination offset.')
             return None
 
@@ -1652,6 +1679,10 @@ class EDAutopilot:
         for ii in range(self.config['NavAlignTries']):
             off = self.get_compass_target_offset()
             if off is None:
+                target_diag_logger.warning(
+                    f"[COMPASS-ALIGN] attempt={ii + 1}/{self.config['NavAlignTries']} "
+                    "result=NONE action=glare_recovery_roll"
+                )
                 self.ap_ckb('log', 'Unable to detect compass. Rolling to new position.')
                 # Try rolling if star glare is obscuring the compass
                 self.ship_control.roll_clockwise_anticlockwise(90)
@@ -1798,6 +1829,9 @@ class EDAutopilot:
 
         self.set_throttle_50()
         res = self.compass_align(scr_reg)
+        target_diag_logger.debug(
+            f"[MNVR] compass_align_result={res}; entering_target_align"
+        )
         # Quick calibrate the compass
         # if res:
         #     self.quick_calibrate_compass()
@@ -1806,7 +1840,13 @@ class EDAutopilot:
         for i in range(5):
             self.set_throttle_50()
             align_res = self.sc_target_align(scr_reg)
+            target_diag_logger.debug(
+                f"[MNVR] target_align_iteration={i + 1}/5 result={align_res}"
+            )
             if align_res == ScTargetAlignReturn.Lost:
+                target_diag_logger.warning(
+                    f"[MNVR] target_lost iteration={i + 1}; retrying_compass_align"
+                )
                 self.set_throttle_50()
                 self.compass_align(scr_reg)  # Compass Align
 
