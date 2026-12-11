@@ -1678,6 +1678,7 @@ class EDAutopilot:
 
             # Roll if the nav point is not directly behind us, or in front of us.
             roll_needed = (
+                not off['tar_behind'] and
                 (((-180 + close) < off['yaw'] < (0 - close)) or
                  ((0 + close) < off['yaw'] < (180 - close))) and
                 (((-180 + close) < off['pit'] < (0 - close)) or
@@ -1951,7 +1952,7 @@ class EDAutopilot:
             #     off = nav_off2
             #     self.ap_ckb('log', 'Using Compass for Target Align')
                 # Check if Target is now behind us
-                if tar_off2['tar_behind'] < 0:
+                if tar_off2['tar_behind']:
                     logger.debug(
                         f"[TARGET-ALIGN] second behind check evaluated: "
                         f"tar_behind={tar_off2['tar_behind']} "
